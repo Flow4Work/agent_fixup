@@ -688,3 +688,17 @@ tbody tr:last-child td { border-bottom: 0; }
   .planned-form { grid-template-columns: 1fr; }
   .planned-memo-field, .planned-form-actions { grid-column: 1; }
 }
+
+/* Portfolio/mobile QA hardening */
+@media (max-width: 720px) {
+  .candidate-summary-box { width: 100%; max-width: 100%; overflow: hidden; }
+  .summary-stat strong, .summary-model strong { justify-self: end; }
+  .control-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .control-actions .history-control, .control-actions .history-button, .control-actions .search-action-button, .control-actions .primary { width: 100%; min-width: 0; }
+  .control-actions .primary { grid-column: 1 / -1; }
+  .results-head { display: block; overflow: visible; }
+  .results-left { display: block; }
+  .results-workspace { display: none; }
+  .results-tabs { margin-top: 10px; overflow-x: auto; padding-bottom: 2px; }
+  .results-tabs .mini-segment { min-width: max-content; }
+}
