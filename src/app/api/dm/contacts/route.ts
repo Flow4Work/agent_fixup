@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { isSupabaseConfigured } from "@/lib/supabase/admin";
 import { assertLocalRequest } from "@/lib/automation/opencode-launcher";
 import { getDmContact, listUnsentDmContacts, returnDmContactsToFinalVerification } from "@/lib/supabase/dm-contacts";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
+  if (!isSupabaseConfigured()) return NextResponse.json({ ok: true, contacts: [], configured: false });
   try {
     const url = new URL(request.url);
     const id = url.searchParams.get("id")?.trim();

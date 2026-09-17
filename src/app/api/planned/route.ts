@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { isSupabaseConfigured } from "@/lib/supabase/admin";
 import {
   calculateReminderAt,
   countDueUnseenPlannedVisits,
@@ -26,6 +27,7 @@ const updateSchema = z.object({
 const deleteSchema = z.object({ id: z.string().uuid() });
 
 export async function GET() {
+  if (!isSupabaseConfigured()) return NextResponse.json({ ok: true, items: [], dueCount: 0, configured: false });
   try {
     const items = await listPlannedVisits();
     return NextResponse.json({ ok: true, items, dueCount: countDueUnseenPlannedVisits(items) });

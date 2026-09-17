@@ -141,6 +141,17 @@ type StoredDmSession = {
   reviewStep: DmReviewStep;
 };
 
+type RuntimeApiSettings = {
+  exaApiKey: string;
+  tavilyApiKey: string;
+  serperApiKey: string;
+  serpApiApiKey: string;
+  supabaseUrl: string;
+  supabasePublishableKey: string;
+};
+
+type RuntimeApiSettingKey = keyof RuntimeApiSettings;
+
 const PROGRESS_STAGES = [
   "새 검색 lane 실행 중",
   "Instagram URL 정리 중",
@@ -157,6 +168,23 @@ const AUTOMATION_WATCH_MS = 3 * 60 * 60 * 1000;
 const BULK_APPROVAL_HANDLE = "__all__";
 const DM_SESSION_KEY_PREFIX = "fixup-scout:dm-session:v1:";
 const DM_AUTO_SYNC_RECENT_MS = 3 * 60 * 60 * 1000;
+const API_SETTINGS_STORAGE_KEY = "fixup-scout:api-settings:v1";
+const EMPTY_API_SETTINGS: RuntimeApiSettings = {
+  exaApiKey: "",
+  tavilyApiKey: "",
+  serperApiKey: "",
+  serpApiApiKey: "",
+  supabaseUrl: "",
+  supabasePublishableKey: "",
+};
+const API_SETTING_FIELDS: Array<{ key: RuntimeApiSettingKey; label: string; helper: string; placeholder: string; secret: boolean }> = [
+  { key: "exaApiKey", label: "Exa API Key", helper: "기본 후보 검색", placeholder: "Exa API key", secret: true },
+  { key: "tavilyApiKey", label: "Tavily API Key", helper: "기본 후보 검색 대체/보완", placeholder: "Tavily API key", secret: true },
+  { key: "serperApiKey", label: "Serper API Key", helper: "구글 찾기", placeholder: "Serper API key", secret: true },
+  { key: "serpApiApiKey", label: "SerpApi API Key", helper: "구글 찾기 대체/보완", placeholder: "SerpApi API key", secret: true },
+  { key: "supabaseUrl", label: "Supabase URL", helper: "후보/검증 데이터 저장", placeholder: "https://...supabase.co", secret: false },
+  { key: "supabasePublishableKey", label: "Supabase Publishable Key", helper: "Supabase 연결", placeholder: "Publishable key", secret: true },
+];
 const MODEL_PRESET_IDS: OpenCodeModelPreset[] = ["A", "B", "C", "D"];
 const MODEL_PRESET_LABELS: Record<OpenCodeModelPreset, string> = {
   A: "Spark 우선",
@@ -222,6 +250,21 @@ export function DiscoveryConsole() {
   const [plannedEditingId, setPlannedEditingId] = useState<string | null>(null);
   const [plannedForm, setPlannedForm] = useState<PlannedForm>({ instagramHandle: "", plannedFor: "", memo: "" });
   const [plannedEditForm, setPlannedEditForm] = useState({ plannedFor: "", memo: "" });
+  const [apiSettings, setApiSettings] = useState<RuntimeApiSettings>({ ...EMPTY_API_SETTINGS });
+  const [apiSettingsDraft, setApiSettingsDraft] = useState<RuntimeApiSettings>({ ...EMPTY_API_SETTINGS });
+  const [apiSettingsOpen, setApiSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(API_SETTINGS_STORAGE_KEY);
+      if (!raw) return;
+      const restored = normalizeRuntimeApiSettings(JSON.parse(raw));
+      setApiSettings(restored);
+      setApiSettingsDraft(restored);
+    } catch {
+      try { window.localStorage.removeItem(API_SETTINGS_STORAGE_KEY); } catch {}
+    }
+  }, []);
 
   useEffect(() => {
     fetch("/api/health")
@@ -695,6 +738,39 @@ export function DiscoveryConsole() {
     } finally {
       setModelPresetSaving(false);
     }
+  }
+
+  const configuredApiSettingCount = countConfiguredApiSettings(apiSettings);
+
+  function openApiSettings() {
+    setApiSettingsDraft(apiSettings);
+    setPlannedOpen(false);
+    setHistoryOpen(false);
+    setModelPresetOpen(false);
+    setApiSettingsOpen(true);
+  }
+
+  function saveApiSettings() {
+    const saved = normalizeRuntimeApiSettings(apiSettingsDraft, true);
+    try {
+      if (countConfiguredApiSettings(saved) > 0) window.localStorage.setItem(API_SETTINGS_STORAGE_KEY, JSON.stringify(saved));
+      else window.localStorage.removeItem(API_SETTINGS_STORAGE_KEY);
+      setApiSettings(saved);
+      setApiSettingsDraft(saved);
+      setApiSettingsOpen(false);
+      setToast({ kind: "success", message: `API 설정 저장 · ${countConfiguredApiSettings(saved)}/${API_SETTING_FIELDS.length}` });
+    } catch {
+      setToast({ kind: "error", message: "이 브라우저에 API 설정을 저장하지 못했습니다." });
+    }
+  }
+
+  function clearApiSettings() {
+    if (!window.confirm("이 브라우저에 저장된 API 설정을 모두 삭제할까요?")) return;
+    try { window.localStorage.removeItem(API_SETTINGS_STORAGE_KEY); } catch {}
+    const empty = { ...EMPTY_API_SETTINGS };
+    setApiSettings(empty);
+    setApiSettingsDraft(empty);
+    setToast({ kind: "success", message: "이 브라우저의 API 설정을 삭제했습니다." });
   }
 
   async function runDiscovery() {
@@ -1303,6 +1379,13 @@ export function DiscoveryConsole() {
                 </div>
               )}
             </div>
+            <div className="history-control">
+              <button className="history-button api-settings-button" type="button" onClick={openApiSettings} aria-expanded={apiSettingsOpen}>
+                <span className="action-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="5.2" cy="8" r="2.2"/><path d="M7.4 8H14M11.5 8v2M13.5 8v1"/></svg></span>
+                API 설정
+                {configuredApiSettingCount > 0 && <span className="api-settings-count">{configuredApiSettingCount}/{API_SETTING_FIELDS.length}</span>}
+              </button>
+            </div>
             <button className="secondary search-action-button google-action-button" onClick={runGoogleDiscovery} disabled={googleLoading || loading}>
               <svg className="google-g-icon" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.205c0-.638-.057-1.252-.164-1.841H9v3.482h4.844a4.14 4.14 0 0 1-1.797 2.715v2.258h2.909c1.702-1.567 2.684-3.874 2.684-6.614Z"/><path fill="#34A853" d="M9 18c2.43 0 4.468-.806 5.956-2.18l-2.91-2.259c-.806.54-1.835.859-3.046.859-2.344 0-4.328-1.585-5.037-3.714H.956v2.332A9 9 0 0 0 9 18Z"/><path fill="#FBBC05" d="M3.963 10.706A5.41 5.41 0 0 1 3.682 9c0-.592.102-1.168.281-1.706V4.962H.956A9 9 0 0 0 0 9c0 1.452.347 2.827.956 4.038l3.007-2.332Z"/><path fill="#EA4335" d="M9 3.58c1.322 0 2.508.454 3.442 1.346l2.582-2.582C13.464.892 11.427 0 9 0A9 9 0 0 0 .956 4.962l3.007 2.332C4.672 5.165 6.656 3.58 9 3.58Z"/></svg>
               {googleLoading ? "찾는 중…" : "구글 찾기"}
@@ -1443,6 +1526,48 @@ export function DiscoveryConsole() {
         ) : <div className="empty">{listLoading ? "누적 후보를 불러오는 중입니다." : "현재 조건의 누적 후보가 없습니다."}</div>}
       </section>
 
+      {apiSettingsOpen && (
+        <div className="modal-backdrop" role="presentation">
+          <section className="settings-modal" role="dialog" aria-modal="true" aria-label="API 설정">
+            <div className="settings-head">
+              <div>
+                <strong>API 설정</strong>
+                <p>이 브라우저에만 저장되며 GitHub/Vercel 소스에는 포함되지 않습니다.</p>
+              </div>
+              <button className="icon-button" type="button" aria-label="닫기" onClick={() => setApiSettingsOpen(false)}>×</button>
+            </div>
+            <div className="settings-content">
+              <div className="api-settings-note">
+                <strong>연결 준비</strong>
+                <span>현재는 입력/보관 단계입니다. 실제 API 호출 연결은 이후 순차 적용합니다.</span>
+              </div>
+              <div className="api-settings-grid">
+                {API_SETTING_FIELDS.map((field) => (
+                  <label className="api-setting-item" key={field.key}>
+                    <span className="api-setting-label"><span>{field.label}</span><small>{field.helper}</small></span>
+                    <input
+                      type={field.secret ? "password" : "text"}
+                      value={apiSettingsDraft[field.key]}
+                      onChange={(event) => setApiSettingsDraft((current) => ({ ...current, [field.key]: event.target.value }))}
+                      placeholder={field.placeholder}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="api-settings-footer">
+                <button className="secondary api-settings-clear" type="button" onClick={clearApiSettings} disabled={configuredApiSettingCount === 0}>전체 삭제</button>
+                <div className="api-settings-footer-actions">
+                  <button className="secondary" type="button" onClick={() => setApiSettingsOpen(false)}>취소</button>
+                  <button className="primary" type="button" onClick={saveApiSettings}>저장</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
       {dmModalOpen && dmDrafts.length > 0 && (
         <div
           className={dmStyles.backdrop}
@@ -1557,6 +1682,28 @@ export function DiscoveryConsole() {
       {toast && <div className={`toast ${toast.kind}`}>{toast.message}</div>}
     </>
   );
+}
+
+function normalizeRuntimeApiSettings(value: unknown, trim = false): RuntimeApiSettings {
+  const source = value && typeof value === "object" && !Array.isArray(value)
+    ? value as Partial<Record<RuntimeApiSettingKey, unknown>>
+    : {};
+  const read = (key: RuntimeApiSettingKey) => {
+    const raw = typeof source[key] === "string" ? source[key] as string : "";
+    return trim ? raw.trim() : raw;
+  };
+  return {
+    exaApiKey: read("exaApiKey"),
+    tavilyApiKey: read("tavilyApiKey"),
+    serperApiKey: read("serperApiKey"),
+    serpApiApiKey: read("serpApiApiKey"),
+    supabaseUrl: read("supabaseUrl"),
+    supabasePublishableKey: read("supabasePublishableKey"),
+  };
+}
+
+function countConfiguredApiSettings(settings: RuntimeApiSettings) {
+  return Object.values(settings).filter((value) => value.trim().length > 0).length;
 }
 
 function CandidateTable({
